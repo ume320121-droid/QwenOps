@@ -2,7 +2,8 @@
 from fastapi import FastAPI
 
 from app.api.routes.metrics import router as metrics_router
-
+from app.api.routes.history import router as history_router
+from app.api.routes.trends import router as trends_router
 
 app = FastAPI(
     title="QwenOps API",
@@ -21,4 +22,5 @@ def health_check():
 
 
 app.include_router(metrics_router)
-
+app.include_router(history_router)
+app.include_router(trends_router)

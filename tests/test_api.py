@@ -72,3 +72,143 @@ def test_get_system_metrics(monkeypatch):
     assert data["disk"]["usage_percent"] == 20.0
     assert data["system"]["hostname"] == "test-host"
 
+
+def test_get_metrics_history(monkeypatch):
+    """测试历史监控数据接口。"""
+
+    fake_records = [
+        {
+            "id": 2,
+            "timestamp": "2026-12-28T22:00:00+08:00",
+            "cpu_usage": 10.0,
+            "memory_usage": 25.0,
+        },
+        {
+            "id": 1,
+            "timestamp": "2026-12-28T21:59:00+08:00",
+            "cpu_usage": 8.0,
+            "memory_usage": 24.0,
+        },
+    ]
+
+    monkeypatch.setattr(
+        "app.api.routes.history.get_recent_metrics",
+        lambda limit: fake_records,
+    )
+
+    monkeypatch.setattr(
+        "app.api.routes.history.get_metrics_count",
+        lambda: 10,
+    )
+
+    response = client.get("/api/metrics/history?limit=2")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["total_records"] == 10
+    assert data["returned_records"] == 2
+    assert data["limit"] == 2
+    assert len(data["items"]) == 2
+    assert data["items"][0]["id"] == 2
+
+
+def test_metrics_history_invalid_limit():
+    """测试历史数据接口的参数校验。"""
+
+    response = client.get("/api/metrics/history?limit=0")
+
+    assert response.status_code == 422
+
+
+def test_get_all_trends(monkeypatch):
+    """测试获取全部指标趋势接口。"""
+
+    fake_trends = {
+        "cpu": {
+            "metric": "cpu",
+            "sample_count": 10,
+            "trend": "stable",
+        },
+        "memory": {
+            "metric": "memory",
+            "sample_count": 10,
+            "trend": "stable",
+        },
+        "swap": {
+            "metric": "swap",
+            "sample_count": 10,
+            "trend": "stable",
+        },
+        "disk": {
+            "metric": "disk",
+            "sample_count": 10,
+            "trend": "stable",
+        },
+    }
+
+    monkeypatch.setattr(
+        "app.api.routes.trends.analyze_all_trends",
+        lambda limit: fake_trends,
+    )
+
+    response = client.get("/api/trends?limit=10")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["limit"] == 10
+    assert set(data["items"].keys()) == {
+        "cpu", "memory", "swap", "disk"
+    }
+    assert data["items"]["cpu"]["trend"] == "stable"
+
+
+def test_get_single_metric_trend(monkeypatch):
+    """测试获取单项指标趋势接口。"""
+
+    fake_trend = {
+        "metric": "cpu",
+        "sample_count": 10,
+        "trend": "increasing",
+        "first_value": 10.0,
+        "latest_value": 20.0,
+    }
+
+    monkeypatch.setattr(
+        "app.api.routes.trends.analyze_metric_trend",
+        lambda metric, limit: fake_trend,
+    )
+
+    response = client.get("/api/trends/cpu?limit=10")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["metric"] == "cpu"
+    assert data["sample_count"] == 10
+    assert data["trend"] == "increasing"
+
+
+def test_get_unsupported_metric_trend():
+    """测试不支持的指标返回 404。"""
+
+    response = client.get("/api/trends/gpu")
+
+    assert response.status_code == 404
+
+    data = response.json()
+
+    assert data["detail"]["error"] == "unsupported_metric"
+
+
+def test_trends_invalid_limit():
+    """测试趋势接口的 limit 参数校验。"""
+
+    response = client.get("/api/trends/cpu?limit=0")
+
+    assert response.status_code == 422
+
