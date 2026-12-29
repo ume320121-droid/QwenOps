@@ -207,6 +207,12 @@ def diagnose_with_history(history_limit: int = 50):
     # 调用 Qwen 生成诊断报告
     report = ask_qwen(prompt)
 
+    # 检查模型是否成功返回有效报告
+    if not isinstance(report, str) or not report.strip():
+        raise RuntimeError(
+            "Qwen 未能生成有效的诊断报告，请检查 Ollama 服务和模型状态。"
+        )
+
     print("\n========== Python 事实校验 ==========\n")
 
     # 执行报告校验
