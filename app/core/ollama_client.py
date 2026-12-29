@@ -1,17 +1,18 @@
 
 import json
-import os
 import time
 
 import requests
 
-
-OLLAMA_BASE_URL = os.getenv(
-    "OLLAMA_BASE_URL",
-    "http://127.0.0.1:11434"
+from app.core.config import (
+    OLLAMA_BASE_URL,
+    OLLAMA_MODEL,
+    OLLAMA_NUM_CTX,
+    OLLAMA_TEMPERATURE,
+    OLLAMA_KEEP_ALIVE,
+    OLLAMA_CONNECT_TIMEOUT,
+    OLLAMA_READ_TIMEOUT,
 )
-
-MODEL_NAME = "qwen3.5:2b"
 
 
 def ask_qwen(
@@ -20,7 +21,7 @@ def ask_qwen(
     num_predict: int | None = None
 ) -> str | None:
     """
-    流式调用本地 Qwen。
+    流式调用本地 Ollama 模型。
 
     deep_thinking=False：快速模式
     deep_thinking=True：深度思考模式
@@ -32,7 +33,7 @@ def ask_qwen(
     url = f"{OLLAMA_BASE_URL}/api/chat"
 
     payload = {
-        "model": MODEL_NAME,
+        "model": OLLAMA_MODEL,
         "messages": [
             {
                 "role": "system",
@@ -50,10 +51,10 @@ def ask_qwen(
         ],
         "stream": True,
         "think": deep_thinking,
-        "keep_alive": "5m",
+        "keep_alive": OLLAMA_KEEP_ALIVE,
         "options": {
-            "temperature": 0.2,
-            "num_ctx": 8192,
+            "temperature": OLLAMA_TEMPERATURE,
+            "num_ctx": OLLAMA_NUM_CTX,
             "num_predict": num_predict
         }
     }
@@ -69,7 +70,10 @@ def ask_qwen(
     try:
         health = requests.get(
             f"{OLLAMA_BASE_URL}/api/version",
-            timeout=(3, 8)
+            timeout=(
+                OLLAMA_CONNECT_TIMEOUT,
+                8
+            )
         )
         health.raise_for_status()
 
@@ -80,7 +84,7 @@ def ask_qwen(
         )
 
         print(
-            f"[3/3] 正在调用模型：{MODEL_NAME}",
+            f"[3/3] 正在调用模型：{OLLAMA_MODEL}",
             flush=True
         )
 
@@ -98,7 +102,10 @@ def ask_qwen(
             url,
             json=payload,
             stream=True,
-            timeout=(5, 600)
+            timeout=(
+                OLLAMA_CONNECT_TIMEOUT,
+                OLLAMA_READ_TIMEOUT
+            )
         ) as response:
 
             response.raise_for_status()
@@ -110,6 +117,7 @@ def ask_qwen(
             chunk_count = 0
             done_reason = "unknown"
             answer_parts = []
+
             for line in response.iter_lines(
                 decode_unicode=True
             ):
@@ -166,6 +174,7 @@ def ask_qwen(
                 print(
                     "\n提示：模型达到最大生成长度，回答可能不完整。"
                 )
+
             return "".join(answer_parts)
 
     except requests.exceptions.Timeout:
@@ -200,6 +209,5 @@ if __name__ == "__main__":
     5. 如何验证故障是否恢复？
     """
 
-    # 默认使用快速模式
     ask_qwen(question, deep_thinking=False)
 
