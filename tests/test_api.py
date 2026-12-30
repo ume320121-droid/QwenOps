@@ -1,4 +1,4 @@
-
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.main import app
@@ -87,8 +87,9 @@ def test_get_system_metrics_no_data(monkeypatch):
     assert response.status_code == 503
     assert response.json()["detail"] == "No metrics available yet"
 
+
 def test_get_metrics_history(monkeypatch):
-    """测试历史监控数据接口。"""
+    """测试不指定时间范围时，保持原有历史查询行为。"""
 
     fake_records = [
         {
@@ -105,14 +106,24 @@ def test_get_metrics_history(monkeypatch):
         },
     ]
 
-    monkeypatch.setattr(
-        "app.api.routes.history.get_recent_metrics",
-        lambda limit: fake_records,
-    )
+    calls = {}
+
+    def fake_get_recent_metrics(limit, since):
+        calls["limit"] = limit
+        calls["since"] = since
+        return fake_records
+
+    def fake_get_metrics_count(since):
+        calls["count_since"] = since
+        return 10
 
     monkeypatch.setattr(
+        "app.api.routes.history.get_recent_metrics",
+        fake_get_recent_metrics,
+    )
+    monkeypatch.setattr(
         "app.api.routes.history.get_metrics_count",
-        lambda: 10,
+        fake_get_metrics_count,
     )
 
     response = client.get("/api/metrics/history?limit=2")
@@ -124,8 +135,87 @@ def test_get_metrics_history(monkeypatch):
     assert data["total_records"] == 10
     assert data["returned_records"] == 2
     assert data["limit"] == 2
+    assert data["range"] is None
     assert len(data["items"]) == 2
     assert data["items"][0]["id"] == 2
+
+    assert calls["limit"] == 2
+    assert calls["since"] is None
+    assert calls["count_since"] is None
+
+
+@pytest.mark.parametrize(
+    ("time_range", "expected_delta"),
+    [
+        ("30m", 30 * 60),
+        ("1h", 60 * 60),
+        ("6h", 6 * 60 * 60),
+        ("24h", 24 * 60 * 60),
+    ],
+)
+def test_get_metrics_history_time_range(
+    monkeypatch,
+    time_range,
+    expected_delta,
+):
+    """测试四种时间范围都能生成正确的时间下限。"""
+
+    from datetime import datetime, timedelta
+
+    calls = {}
+
+    def fake_get_recent_metrics(limit, since):
+        calls["since"] = since
+        return []
+
+    def fake_get_metrics_count(since):
+        calls["count_since"] = since
+        return 0
+
+    monkeypatch.setattr(
+        "app.api.routes.history.get_recent_metrics",
+        fake_get_recent_metrics,
+    )
+    monkeypatch.setattr(
+        "app.api.routes.history.get_metrics_count",
+        fake_get_metrics_count,
+    )
+
+    before = datetime.now().astimezone()
+
+    response = client.get(
+        f"/api/metrics/history?range={time_range}"
+    )
+
+    after = datetime.now().astimezone()
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["range"] == time_range
+    assert data["total_records"] == 0
+    assert data["returned_records"] == 0
+
+    since = datetime.fromisoformat(calls["since"])
+    count_since = datetime.fromisoformat(calls["count_since"])
+
+    assert since == count_since
+
+    lower_bound = before - timedelta(seconds=expected_delta)
+    upper_bound = after - timedelta(seconds=expected_delta)
+
+    assert lower_bound <= since <= upper_bound
+
+
+def test_metrics_history_invalid_range():
+    """测试不支持的时间范围返回 422。"""
+
+    response = client.get(
+        "/api/metrics/history?range=7d"
+    )
+
+    assert response.status_code == 422
 
 
 def test_metrics_history_invalid_limit():

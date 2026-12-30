@@ -142,3 +142,58 @@ def test_get_latest_metrics_empty_database(test_db):
     result = get_latest_metrics()
 
     assert result is None
+
+def test_get_recent_metrics_since(test_db):
+    """只查询指定时间之后的记录，且包含时间边界。"""
+    timestamps = [
+        "2026-12-30T10:00:00",
+        "2026-12-30T10:10:00",
+        "2026-12-30T10:20:00",
+    ]
+
+    for i, timestamp in enumerate(timestamps):
+        save_system_metrics(
+            make_system_info(timestamp, 20 + i, 40, 0, 50)
+        )
+
+    result = get_recent_metrics(
+        limit=10,
+        since="2026-12-30T10:10:00",
+    )
+
+    assert len(result) == 2
+    assert result[0]["timestamp"] == "2026-12-30T10:20:00"
+    assert result[1]["timestamp"] == "2026-12-30T10:10:00"
+
+
+def test_get_metrics_count_since(test_db):
+    """统计指定时间之后的记录数量。"""
+    timestamps = [
+        "2026-12-30T10:00:00",
+        "2026-12-30T10:10:00",
+        "2026-12-30T10:20:00",
+    ]
+
+    for timestamp in timestamps:
+        save_system_metrics(
+            make_system_info(timestamp, 20, 40, 0, 50)
+        )
+
+    assert get_metrics_count(since="2026-12-30T10:10:00") == 2
+    assert get_metrics_count() == 3
+
+
+def test_get_recent_metrics_since_no_match(test_db):
+    """时间范围内没有记录时返回空列表。"""
+    save_system_metrics(
+        make_system_info(
+            "2026-12-30T10:00:00",
+            20, 40, 0, 50,
+        )
+    )
+
+    result = get_recent_metrics(
+        since="2026-12-30T11:00:00",
+    )
+
+    assert result == []

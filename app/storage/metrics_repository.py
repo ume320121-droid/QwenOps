@@ -5,14 +5,7 @@ from app.storage.database import get_connection
 def save_system_metrics(system_info: dict) -> int:
     """
     保存一次系统资源采样数据。
-
-    参数：
-        system_info: collect_system_info() 返回的字典
-
-    返回：
-        新插入记录的数据库 ID
     """
-
     system = system_info.get("system", {})
     cpu = system_info.get("cpu", {})
     memory = system_info.get("memory", {})
@@ -68,43 +61,65 @@ def save_system_metrics(system_info: dict) -> int:
 
         return cursor.lastrowid
 
-def get_recent_metrics(limit: int = 10) -> list[dict]:
+
+def get_recent_metrics(
+    limit: int = 10,
+    since: str | None = None,
+) -> list[dict]:
     """
     查询最近的系统指标记录。
 
-    参数：
-        limit: 返回记录数量，默认最近 10 条
-
-    返回：
-        按时间倒序排列的历史指标列表
+    since: 可选的 ISO 8601 时间下限。
     """
-
     if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
         raise ValueError("limit 必须是正整数")
 
     with get_connection() as conn:
-        rows = conn.execute(
-            """
-            SELECT *
-            FROM system_metrics
-            ORDER BY timestamp DESC, id DESC
-            LIMIT ?
-            """,
-            (limit,),
-        ).fetchall()
+        if since is None:
+            rows = conn.execute(
+                """
+                SELECT *
+                FROM system_metrics
+                ORDER BY timestamp DESC, id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT *
+                FROM system_metrics
+                WHERE timestamp >= ?
+                ORDER BY timestamp DESC, id DESC
+                LIMIT ?
+                """,
+                (since, limit),
+            ).fetchall()
 
     return [dict(row) for row in rows]
 
 
-def get_metrics_count() -> int:
+def get_metrics_count(since: str | None = None) -> int:
     """
-    查询数据库中已保存的采样记录总数。
-    """
+    查询数据库中的采样记录总数。
 
+    since: 可选的 ISO 8601 时间下限。
+    """
     with get_connection() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) AS total FROM system_metrics"
-        ).fetchone()
+        if since is None:
+            row = conn.execute(
+                "SELECT COUNT(*) AS total FROM system_metrics"
+            ).fetchone()
+        else:
+            row = conn.execute(
+                """
+                SELECT COUNT(*) AS total
+                FROM system_metrics
+                WHERE timestamp >= ?
+                """,
+                (since,),
+            ).fetchone()
 
     return row["total"]
 
@@ -115,15 +130,7 @@ def get_metric_history(
 ) -> list[dict]:
     """
     查询指定指标的历史变化数据。
-
-    参数：
-        metric: cpu、memory、swap 或 disk
-        limit: 最大返回记录数
-
-    返回：
-        按时间正序排列的历史数据
     """
-
     metric_columns = {
         "cpu": "cpu_usage",
         "memory": "memory_usage",
@@ -157,20 +164,16 @@ def get_metric_history(
             (limit,),
         ).fetchall()
 
-    # 查询时先取最新记录，再反转为时间正序
     return [
         dict(row)
         for row in reversed(rows)
     ]
 
+
 def get_latest_metrics() -> dict | None:
     """
     查询最新一次系统指标采样记录。
-
-    返回：
-        最新记录的字典；没有记录时返回 None。
     """
-
     with get_connection() as conn:
         row = conn.execute(
             """

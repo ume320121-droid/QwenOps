@@ -1,6 +1,8 @@
 
 import http from './http'
 
+export type HistoryTimeRange = '30m' | '1h' | '6h' | '24h'
+
 export interface MetricHistory {
   id: number
   timestamp: string
@@ -30,16 +32,18 @@ export interface MetricHistoryResponse {
   total_records: number
   returned_records: number
   limit: number
+  range: HistoryTimeRange | null
   items: MetricHistory[]
 }
 
 export async function getMetricHistory(
-  limit = 50,
+  limit = 500,
+  range: HistoryTimeRange = '24h',
 ): Promise<MetricHistoryResponse> {
   const response = await http.get<MetricHistoryResponse>(
     '/metrics/history',
     {
-      params: { limit },
+      params: { limit, range },
     },
   )
 
