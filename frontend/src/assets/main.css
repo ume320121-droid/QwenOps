@@ -1,0 +1,35 @@
+
+@import './base.css';
+
+/* 全局尺寸规范 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* 页面基础尺寸 */
+html,
+body,
+#app {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* 应用根容器 */
+#app {
+  min-height: 100vh;
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  font-weight: normal;
+}

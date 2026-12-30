@@ -22,42 +22,39 @@ def test_health_check():
 
 
 def test_get_system_metrics(monkeypatch):
-    """测试系统指标接口。"""
+    """测试系统指标接口从数据库读取最新记录。"""
 
-    fake_metrics = {
+    fake_record = {
         "timestamp": "2026-12-28T22:00:00+08:00",
-        "system": {
-            "hostname": "test-host",
-            "platform": "Linux",
-            "architecture": "x86_64",
-        },
-        "cpu": {
-            "logical_cores": 8,
-            "usage_percent": 10.0,
-        },
-        "memory": {
-            "total_gib": 8.0,
-            "used_gib": 2.0,
-            "available_gib": 6.0,
-            "usage_percent": 25.0,
-        },
-        "swap": {
-            "total_gib": 2.0,
-            "used_gib": 0.0,
-            "usage_percent": 0.0,
-        },
-        "disk": {
-            "mount_point": "/",
-            "total_gib": 100.0,
-            "used_gib": 20.0,
-            "free_gib": 80.0,
-            "usage_percent": 20.0,
-        },
+        "hostname": "test-host",
+        "platform": "Linux",
+        "architecture": "x86_64",
+        "cpu_logical_cores": 8,
+        "cpu_usage": 10.0,
+        "memory_total_gib": 8.0,
+        "memory_used_gib": 2.0,
+        "memory_available_gib": 6.0,
+        "memory_usage": 25.0,
+        "swap_total_gib": 2.0,
+        "swap_used_gib": 0.0,
+        "swap_usage": 0.0,
+        "disk_mount_point": "/",
+        "disk_total_gib": 100.0,
+        "disk_used_gib": 20.0,
+        "disk_free_gib": 80.0,
+        "disk_usage": 20.0,
     }
 
+    call_count = 0
+
+    def fake_get_latest_metrics():
+        nonlocal call_count
+        call_count += 1
+        return fake_record
+
     monkeypatch.setattr(
-        "app.api.routes.metrics.collect_system_info",
-        lambda: fake_metrics,
+        "app.api.routes.metrics.get_latest_metrics",
+        fake_get_latest_metrics,
     )
 
     response = client.get("/api/metrics")
@@ -66,12 +63,29 @@ def test_get_system_metrics(monkeypatch):
 
     data = response.json()
 
+    assert data["timestamp"] == fake_record["timestamp"]
+    assert data["cpu"]["logical_cores"] == 8
     assert data["cpu"]["usage_percent"] == 10.0
     assert data["memory"]["usage_percent"] == 25.0
     assert data["swap"]["usage_percent"] == 0.0
     assert data["disk"]["usage_percent"] == 20.0
     assert data["system"]["hostname"] == "test-host"
 
+    # 确认 API 只查询一次最新记录。
+    assert call_count == 1
+
+def test_get_system_metrics_no_data(monkeypatch):
+    """没有监控数据时，返回 503。"""
+
+    monkeypatch.setattr(
+        "app.api.routes.metrics.get_latest_metrics",
+        lambda: None,
+    )
+
+    response = client.get("/api/metrics")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "No metrics available yet"
 
 def test_get_metrics_history(monkeypatch):
     """测试历史监控数据接口。"""

@@ -8,7 +8,8 @@ from app.storage.metrics_repository import (
     get_recent_metrics,
     get_metrics_count,
     get_metric_history,
-)
+    get_latest_metrics,
+    )
 
 
 @pytest.fixture
@@ -37,7 +38,9 @@ def make_system_info(timestamp, cpu, memory, swap, disk):
             "platform": "Linux",
             "architecture": "x86_64",
         },
-        "cpu": {
+        "cpu":
+        {
+            "logical_cores": 8,
             "usage_percent": cpu,
         },
         "memory": {
@@ -114,4 +117,28 @@ def test_invalid_limit(test_db):
 
     with pytest.raises(ValueError):
         get_metric_history("cpu", -1)
+def test_get_latest_metrics(test_db):
+    first = make_system_info(
+        "2026-12-28T10:00:00",
+        20, 40, 0, 50
+    )
+    latest = make_system_info(
+        "2026-12-28T10:05:00",
+        60, 70, 0, 50
+    )
 
+    save_system_metrics(first)
+    save_system_metrics(latest)
+
+    result = get_latest_metrics()
+
+    assert result is not None
+    assert result["timestamp"] == "2026-12-28T10:05:00"
+    assert result["cpu_usage"] == 60
+    assert result["cpu_logical_cores"] == 8
+
+
+def test_get_latest_metrics_empty_database(test_db):
+    result = get_latest_metrics()
+
+    assert result is None

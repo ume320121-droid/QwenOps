@@ -27,6 +27,7 @@ def save_system_metrics(system_info: dict) -> int:
                 hostname,
                 platform,
                 architecture,
+                cpu_logical_cores,
                 cpu_usage,
                 memory_total_gib,
                 memory_used_gib,
@@ -41,13 +42,14 @@ def save_system_metrics(system_info: dict) -> int:
                 disk_free_gib,
                 disk_usage
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 system_info.get("timestamp"),
                 system.get("hostname"),
                 system.get("platform"),
                 system.get("architecture"),
+                cpu.get("logical_cores"),
                 cpu.get("usage_percent"),
                 memory.get("total_gib"),
                 memory.get("used_gib"),
@@ -161,3 +163,22 @@ def get_metric_history(
         for row in reversed(rows)
     ]
 
+def get_latest_metrics() -> dict | None:
+    """
+    查询最新一次系统指标采样记录。
+
+    返回：
+        最新记录的字典；没有记录时返回 None。
+    """
+
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT *
+            FROM system_metrics
+            ORDER BY timestamp DESC, id DESC
+            LIMIT 1
+            """
+        ).fetchone()
+
+    return dict(row) if row else None

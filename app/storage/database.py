@@ -1,6 +1,7 @@
 
 import sqlite3
 from pathlib import Path
+from contextlib import contextmanager
 
 
 # 项目根目录
@@ -10,16 +11,28 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATABASE_PATH = PROJECT_ROOT / "data" / "qwenops.db"
 
 
+@contextmanager
 def get_connection():
     """
-    创建 SQLite 数据库连接。
+    管理 SQLite 数据库连接的完整生命周期。
+
+    - 正常退出：提交事务
+    - 异常退出：回滚事务
+    - 无论成功或失败：关闭连接
     """
     DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     conn = sqlite3.connect(DATABASE_PATH)
     conn.row_factory = sqlite3.Row
 
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db():
@@ -40,6 +53,7 @@ def init_db():
                 architecture TEXT,
 
                 -- CPU
+                cpu_logical_cores INTEGER,
                 cpu_usage REAL,
 
                 -- 内存
@@ -61,7 +75,38 @@ def init_db():
                 disk_usage REAL
             )
         """)
+                # Collector 运行状态表
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS collector_status (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
 
+                pid INTEGER,
+                status TEXT NOT NULL,
+
+                interval_seconds INTEGER,
+
+                started_at TEXT,
+                last_heartbeat TEXT,
+                last_success_at TEXT,
+
+                last_error TEXT
+            )
+        """)
+        # 兼容旧数据库：检查 CPU 逻辑核心数字段
+        columns = conn.execute(
+            "PRAGMA table_info(system_metrics)"
+        ).fetchall()
+
+        column_names = {
+            column["name"]
+            for column in columns
+        }
+
+        if "cpu_logical_cores" not in column_names:
+            conn.execute("""
+                ALTER TABLE system_metrics
+                ADD COLUMN cpu_logical_cores INTEGER
+            """)
         # 为时间查询建立索引
         conn.execute("""
             CREATE INDEX IF NOT EXISTS
@@ -70,6 +115,7 @@ def init_db():
         """)
 
     print(f"数据库初始化成功：{DATABASE_PATH}")
+
 
 
 if __name__ == "__main__":

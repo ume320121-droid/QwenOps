@@ -35,3 +35,10 @@ data/
 .DS_Store
 Thumbs.db
 
+
+# Frontend dependencies and build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/.vite/
+frontend/.vitest/
